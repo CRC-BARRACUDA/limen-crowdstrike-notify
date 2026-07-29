@@ -1,0 +1,28 @@
+[module]
+name = "crowdstrike-notify"
+version = "0.1.0"
+language = "python"
+entry = "main.py"
+description = "Show a popup or desktop notification on CrowdStrike fleet hosts via RTR, per the remote OS."
+authors = ["Limen"]
+repo = "CRC-BARRACUDA/limen-crowdstrike-notify"
+
+[provides]
+capabilities = ["crowdstrike.notify"]
+
+# Needs the crowdstrike module for auth (token) and the host inventory.
+[requires.capabilities]
+"crowdstrike" = ">=0.1"
+
+# Installing this pulls the crowdstrike module too.
+[dependencies]
+crowdstrike = "CRC-BARRACUDA/limen-crowdstrike"
+
+[permissions]
+# Reaches the Falcon API directly (RTR endpoints).
+network = ["*.crowdstrike.com"]
+# Executes scripts on remote fleet hosts — the sending methods need consent.
+run_hosts = true
+elevated_methods = ["send_all", "send_selected"]
+# RTR "runscript" is an admin-tier command on the Falcon side.
+may_require_admin = true
