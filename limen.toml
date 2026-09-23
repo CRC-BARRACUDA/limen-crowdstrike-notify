@@ -1,7 +1,7 @@
 [module]
 name = "crowdstrike-notify"
 display_name = "Fleet notifications"
-version = "0.1.0"
+version = "0.2.0"
 language = "python"
 entry = "main.py"
 description = "Show a popup or desktop notification on CrowdStrike fleet hosts via RTR, per the remote OS."
