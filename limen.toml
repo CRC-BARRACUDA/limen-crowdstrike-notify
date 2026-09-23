@@ -21,8 +21,14 @@ crowdstrike = "CRC-BARRACUDA/limen-crowdstrike"
 [permissions]
 # Reaches the Falcon API directly (RTR endpoints).
 network = ["*.crowdstrike.com"]
-# Executes scripts on remote fleet hosts — the sending methods need consent.
+# Executes scripts on remote fleet hosts — the sending methods need consent,
+# because this one is seen: it puts a dialog on somebody else's screen.
 run_hosts = true
 elevated_methods = ["send_all", "send_selected"]
-# RTR "runscript" is an admin-tier command on the Falcon side.
-may_require_admin = true
+
+# `may_require_admin` is deliberately absent. It means Limen's *own* machine may
+# need administrator rights, and this module needs none — it makes HTTPS calls to
+# the Falcon API and nothing else. `runscript` is indeed an admin-tier RTR
+# command, but that tier is a scope on the API client, granted in the Falcon
+# console; it says nothing about the workstation running Limen. Declaring it put
+# a "may need administrator" notice on the module that was never true.
