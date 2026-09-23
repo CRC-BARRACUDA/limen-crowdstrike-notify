@@ -33,10 +33,22 @@ module and a Falcon tenant with RTR enabled; they can't be exercised offline and
 the per-OS scripts are sensible starting points to tune for your environment.
 """
 import json
+import os
 import urllib.request
 from collections import defaultdict
 
-from limen_sdk import Button, Label, Module, Row, Select, Separator, Table, Text, Window
+from limen_sdk import (
+    Button,
+    Catalog,
+    Label,
+    Module,
+    Row,
+    Select,
+    Separator,
+    Table,
+    Text,
+    Window,
+)
 
 # The checkbox widget arrived in a later host SDK; on an older host, degrade to a
 # read-only table + "send to all" instead of failing.
@@ -45,7 +57,37 @@ try:
 except ImportError:  # pragma: no cover
     Checkbox = None
 
+CAT = Catalog.from_dir(os.path.dirname(os.path.abspath(__file__)), ("en", "uk"))
+_lang = {"code": "en"}
+
+
+def t(key, **args):
+    """Translate for the language the host last reported."""
+    return CAT.tr(_lang["code"], key, **args)
+
+
 m = Module("crowdstrike-notify", ["crowdstrike.notify"])
+
+
+def _sync_locale():
+    """Re-read the host's language before drawing."""
+    try:
+        _lang["code"] = m.host.locale()
+    except Exception:  # noqa: BLE001
+        pass  # keep the last language rather than failing to draw
+
+
+def _wants_popup(params):
+    """Whether the chosen kind is the popup rather than the notification.
+
+    A `Select` hands back the text that was *shown*, so once the options are
+    translated the value arrives in whatever language the form was drawn in.
+    The English label is accepted alongside the current one so that switching
+    language with the form already open cannot quietly turn a popup into a
+    desktop notification — a different thing appearing on somebody's screen.
+    """
+    chosen = str(params.get("type", ""))
+    return chosen in (t("ui.popup"), "Popup dialog")
 
 # Last fetched inventory and a status line — both rendered in the UI.
 _hosts = {"rows": None}
@@ -278,7 +320,7 @@ def _notify(host, targets, message, popup, title):
     if not (message or "").strip():
         return "enter a message"
     if not targets:
-        return "no hosts to notify"
+        return t("msg.none")
     try:
         token, base = _auth(host)
     except Exception as exc:  # noqa: BLE001
@@ -301,7 +343,7 @@ def _notify(host, targets, message, popup, title):
             failed += len(ids)
             host.log(f"cs-notify[{platform or '?'}]: batch raised: {exc}")
     host.log(f"cs-notify: done — {ok} ok, {failed} failed")
-    return f"sent to {ok} host(s)" + (f", {failed} failed" if failed else "")
+    return t("msg.sent", n=ok) + (t("msg.sent_failed", n=failed) if failed else "")
 
 
 # --------------------------------------------------------------------------- #
@@ -315,10 +357,10 @@ def fetch(params, host):
         # Only reachable hosts — an unreachable one can't receive a notification.
         rows = inv.get("accessible", []) if isinstance(inv, dict) else []
         _hosts["rows"] = rows
-        _status["msg"] = f"{len(rows)} reachable host(s)"
+        _status["msg"] = t("msg.hosts", n=len(rows))
     except Exception as exc:  # noqa: BLE001
         _hosts["rows"] = None
-        _status["msg"] = f"fetch failed: {exc}"
+        _status["msg"] = t("msg.fetch_failed", err=exc)
         host.log(f"crowdstrike-notify: fetch failed: {exc}")
     return m._view_spec()
 
@@ -330,7 +372,7 @@ def _targets_from(rows):
 @m.method("send_all")
 def send_all(params, host):
     """Notify every host in the current list."""
-    popup = str(params.get("type", "")).startswith("Popup")
+    popup = _wants_popup(params)
     _status["msg"] = _notify(host, _targets_from(_hosts["rows"] or []),
                              params.get("message", ""), popup, params.get("title", ""))
     return m._view_spec()
@@ -344,7 +386,7 @@ def send_selected(params, host):
     if not selected:
         _status["msg"] = "no hosts selected — tick at least one"
         return m._view_spec()
-    popup = str(params.get("type", "")).startswith("Popup")
+    popup = _wants_popup(params)
     _status["msg"] = _notify(host, _targets_from(selected),
                              params.get("message", ""), popup, params.get("title", ""))
     return m._view_spec()
@@ -352,20 +394,22 @@ def send_selected(params, host):
 
 @m.ui
 def ui():
+    _sync_locale()
     widgets = [
-        Label("CrowdStrike Notify", style="heading"),
-        Label("Show a popup or notification on fleet hosts via RTR.", style="weak"),
-        Text("title", label="Title", placeholder="Notification title", default="Message"),
-        Text("message", label="Message", placeholder="Message to show on the remote screen"),
-        Select("type", ["Popup dialog", "Desktop notification"], label="Show as"),
+        Label(t("ui.title"), style="heading"),
+        Label(t("ui.subtitle"), style="weak"),
+        Text("title", label=t("ui.title_field"), placeholder=t("ui.title_hint"),
+             default=t("ui.message")),
+        Text("message", label=t("ui.message"), placeholder=t("ui.message_hint")),
+        Select("type", [t("ui.popup"), t("ui.desktop")], label=t("ui.show_as")),
     ]
     rows = _hosts["rows"]
 
     # Toolbar: Fetch, plus — once hosts are listed — Send to Selected Hosts.
-    toolbar = [Button("Fetch hosts", calls="fetch", primary=True)]
+    toolbar = [Button(t("ui.fetch"), calls="fetch", primary=True)]
     if rows is not None:
         toolbar.append(Button(
-            "Send to Selected Hosts",
+            t("ui.send_selected"),
             calls=("send_selected" if Checkbox is not None else "send_all"),
         ))
     widgets.append(Row(toolbar))
@@ -375,7 +419,7 @@ def ui():
 
     if rows is not None:
         widgets.append(Separator())
-        widgets.append(Label(f"Reachable hosts ({len(rows)}) — tick the ones to notify", style="strong"))
+        widgets.append(Label(t("ui.reachable", n=len(rows)), style="strong"))
         if Checkbox is not None:
             # One unchecked checkbox per host (ticked ids drive send_selected),
             # with a muted, wrapping line of the rest below it: OS, serial, tags,
@@ -395,11 +439,11 @@ def ui():
             # Older host without the checkbox widget: read-only table (the toolbar
             # button falls back to notifying all listed hosts).
             widgets.append(Table(
-                ["Hostname", "OS", "Serial", "ID"],
+                [t("col.hostname"), t("col.os"), t("col.serial"), t("col.id")],
                 [[h.get("hostname", ""), h.get("os", ""), h.get("serial", ""),
                   h.get("id", "")] for h in rows],
             ))
-    return Window("CrowdStrike Notify", widgets)
+    return Window(t("ui.title"), widgets)
 
 
 m.run()

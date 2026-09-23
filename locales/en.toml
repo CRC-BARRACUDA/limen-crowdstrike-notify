@@ -1,0 +1,28 @@
+# English strings for the module's own screen. The default language.
+
+[ui]
+title = "CrowdStrike Notify"
+subtitle = "Show a popup or notification on fleet hosts via RTR."
+title_field = "Title"
+title_hint = "Notification title"
+message = "Message"
+message_hint = "Message to show on the remote screen"
+show_as = "Show as"
+popup = "Popup dialog"
+desktop = "Desktop notification"
+fetch = "Fetch hosts"
+send_selected = "Send to Selected Hosts"
+reachable = "Reachable hosts ({n}) — tick the ones to notify"
+
+[col]
+hostname = "Hostname"
+os = "OS"
+serial = "Serial"
+id = "ID"
+
+[msg]
+hosts = "{n} reachable host(s)"
+fetch_failed = "fetch failed: {err}"
+none = "no hosts to notify"
+sent = "sent to {n} host(s)"
+sent_failed = ", {n} failed"
